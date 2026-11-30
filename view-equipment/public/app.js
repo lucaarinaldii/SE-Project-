@@ -1,3 +1,323 @@
+// Replaces native <select> and <input type="date"> popups with in-page ones.
+// The native element stays in the DOM (hidden) as the source of truth, so
+// existing code that reads .value or listens for "change" keeps working.
+(() => {
+  const selectProto = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value");
+  const inputProto = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value");
+  const chevron = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  const calendarIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5.5" width="16" height="14" rx="3" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>';
+  const arrow = (d) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+  let openControl = null;
+
+  function closeOpen() {
+    if (openControl) openControl.close();
+  }
+
+  // Keep classes (e.g. is-invalid) and disabled state mirrored on the trigger.
+  function mirror(native, wrap, trigger, sync) {
+    new MutationObserver(() => {
+      wrap.classList.toggle("is-invalid", native.classList.contains("is-invalid"));
+      trigger.disabled = native.disabled;
+      wrap.classList.toggle("is-disabled", native.disabled);
+      if (native.disabled) closeOpen();
+    }).observe(native, { attributes: true, attributeFilter: ["class", "disabled"] });
+    trigger.disabled = native.disabled;
+    wrap.classList.toggle("is-disabled", native.disabled);
+    const label = native.id && document.querySelector(`label[for="${native.id}"]`);
+    if (label) label.addEventListener("click", (event) => { event.preventDefault(); if (!trigger.disabled) trigger.focus(); });
+    native.addEventListener("change", sync);
+  }
+
+  /* ---------- Dropdown ---------- */
+  function enhanceSelect(select) {
+    if (select.dataset.enhanced || select.hidden || select.multiple) return;
+    select.dataset.enhanced = "1";
+    const wrap = document.createElement("div");
+    wrap.className = "dd";
+    const trigger = document.createElement("button");
+    trigger.type = "button";
+    trigger.className = "dd-trigger";
+    trigger.setAttribute("aria-haspopup", "listbox");
+    trigger.setAttribute("aria-expanded", "false");
+    if (select.id) trigger.id = `${select.id}-ui`;
+    const label = document.createElement("span");
+    label.className = "dd-label";
+    trigger.append(label);
+    trigger.insertAdjacentHTML("beforeend", chevron);
+    const menu = document.createElement("ul");
+    menu.className = "dd-menu";
+    menu.setAttribute("role", "listbox");
+    menu.hidden = true;
+    select.after(wrap);
+    wrap.append(select, trigger, menu);
+    select.classList.add("native-hidden");
+    select.tabIndex = -1;
+    select.setAttribute("aria-hidden", "true");
+    if (select.id) {
+      const lab = document.querySelector(`label[for="${select.id}"]`);
+      if (lab) { lab.htmlFor = trigger.id; trigger.setAttribute("aria-labelledby", lab.id || (lab.id = `${select.id}-label`)); }
+    }
+
+    let active = -1;
+    const sync = () => {
+      const option = select.options[select.selectedIndex];
+      label.textContent = option ? option.textContent : "";
+    };
+    Object.defineProperty(select, "value", {
+      configurable: true,
+      get() { return selectProto.get.call(this); },
+      set(v) { selectProto.set.call(this, v); sync(); }
+    });
+
+    const items = () => [...menu.querySelectorAll(".dd-option")];
+    const highlight = (index) => {
+      const list = items();
+      if (!list.length) return;
+      active = (index + list.length) % list.length;
+      list.forEach((el, i) => el.classList.toggle("is-active", i === active));
+      list[active].scrollIntoView({ block: "nearest" });
+    };
+    const render = () => {
+      menu.innerHTML = [...select.options].map((option, i) => `
+        <li class="dd-option${option.selected ? " is-selected" : ""}" role="option" data-index="${i}" aria-selected="${option.selected}"${option.disabled ? ' aria-disabled="true"' : ""}>
+          <span></span>
+          <svg class="dd-check" viewBox="0 0 24 24" aria-hidden="true"><path d="m5.5 12.5 4 4 9-9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </li>`).join("");
+      menu.querySelectorAll(".dd-option span").forEach((span, i) => { span.textContent = select.options[i].textContent; });
+    };
+    const choose = (index) => {
+      const option = select.options[index];
+      if (!option || option.disabled) return;
+      const changed = select.selectedIndex !== index;
+      select.selectedIndex = index;
+      sync();
+      control.close();
+      trigger.focus();
+      if (changed) {
+        select.dispatchEvent(new Event("input", { bubbles: true }));
+        select.dispatchEvent(new Event("change", { bubbles: true }));
+      }
+    };
+    const control = {
+      open() {
+        if (trigger.disabled) return;
+        closeOpen();
+        render();
+        menu.hidden = false;
+        wrap.classList.add("is-open");
+        trigger.setAttribute("aria-expanded", "true");
+        openControl = control;
+        highlight(Math.max(0, select.selectedIndex));
+      },
+      close() {
+        menu.hidden = true;
+        wrap.classList.remove("is-open");
+        trigger.setAttribute("aria-expanded", "false");
+        if (openControl === control) openControl = null;
+      }
+    };
+
+    trigger.addEventListener("click", () => (menu.hidden ? control.open() : control.close()));
+    menu.addEventListener("click", (event) => {
+      const item = event.target.closest(".dd-option");
+      if (item) choose(Number(item.dataset.index));
+    });
+    menu.addEventListener("mousemove", (event) => {
+      const item = event.target.closest(".dd-option");
+      if (item) highlight(Number(item.dataset.index));
+    });
+    trigger.addEventListener("keydown", (event) => {
+      const isOpen = !menu.hidden;
+      if (["ArrowDown", "ArrowUp"].includes(event.key)) {
+        event.preventDefault();
+        if (!isOpen) control.open();
+        else highlight(active + (event.key === "ArrowDown" ? 1 : -1));
+      } else if ((event.key === "Enter" || event.key === " ") && isOpen) {
+        event.preventDefault();
+        choose(active);
+      } else if (event.key === "Escape" && isOpen) {
+        event.preventDefault();
+        control.close();
+      } else if (event.key === "Tab" && isOpen) {
+        control.close();
+      }
+    });
+    new MutationObserver(() => { sync(); if (!menu.hidden) render(); }).observe(select, { childList: true, subtree: true, characterData: true });
+    mirror(select, wrap, trigger, sync);
+    sync();
+  }
+
+  /* ---------- Calendar ---------- */
+  const pad = (n) => String(n).padStart(2, "0");
+  const iso = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  const parse = (s) => {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s || "");
+    return m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : null;
+  };
+  const display = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric" });
+  const monthName = new Intl.DateTimeFormat("en-GB", { month: "long", year: "numeric" });
+  const weekdays = ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"];
+
+  function enhanceDate(input) {
+    if (input.dataset.enhanced || input.hidden) return;
+    input.dataset.enhanced = "1";
+    const wrap = document.createElement("div");
+    wrap.className = "dd dp";
+    const trigger = document.createElement("button");
+    trigger.type = "button";
+    trigger.className = "dd-trigger";
+    trigger.setAttribute("aria-haspopup", "dialog");
+    trigger.setAttribute("aria-expanded", "false");
+    if (input.id) trigger.id = `${input.id}-ui`;
+    const label = document.createElement("span");
+    label.className = "dd-label";
+    trigger.append(label);
+    trigger.insertAdjacentHTML("beforeend", calendarIcon);
+    const pop = document.createElement("div");
+    pop.className = "dd-menu dp-pop";
+    pop.setAttribute("role", "dialog");
+    pop.setAttribute("aria-label", "Choose date");
+    pop.hidden = true;
+    input.after(wrap);
+    wrap.append(input, trigger, pop);
+    input.classList.add("native-hidden");
+    input.tabIndex = -1;
+    input.setAttribute("aria-hidden", "true");
+    if (input.id) {
+      const lab = document.querySelector(`label[for="${input.id}"]`);
+      if (lab) { lab.htmlFor = trigger.id; trigger.setAttribute("aria-labelledby", lab.id || (lab.id = `${input.id}-label`)); }
+    }
+
+    let view = new Date();
+    let focus = null;
+    const sync = () => {
+      const d = parse(inputProto.get.call(input));
+      label.textContent = d ? display.format(d) : "Any date";
+      label.classList.toggle("is-placeholder", !d);
+    };
+    Object.defineProperty(input, "value", {
+      configurable: true,
+      get() { return inputProto.get.call(this); },
+      set(v) { inputProto.set.call(this, v); sync(); }
+    });
+
+    const render = () => {
+      const selected = inputProto.get.call(input);
+      const today = iso(new Date());
+      const first = new Date(view.getFullYear(), view.getMonth(), 1);
+      const offset = (first.getDay() + 6) % 7;
+      const start = new Date(first.getFullYear(), first.getMonth(), 1 - offset);
+      const min = input.min || "";
+      const max = input.max || "";
+      let cells = "";
+      for (let i = 0; i < 42; i += 1) {
+        const d = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i);
+        const key = iso(d);
+        const out = d.getMonth() !== view.getMonth();
+        const disabled = (min && key < min) || (max && key > max);
+        const cls = ["dp-day", out && "is-outside", key === today && "is-today", key === selected && "is-selected", key === focus && "is-focus"].filter(Boolean).join(" ");
+        cells += `<button type="button" class="${cls}" data-date="${key}" tabindex="-1"${disabled ? " disabled" : ""} aria-label="${display.format(d)}"${key === selected ? ' aria-pressed="true"' : ""}>${d.getDate()}</button>`;
+      }
+      pop.innerHTML = `
+        <div class="dp-head">
+          <button type="button" class="dp-nav" data-shift="-1" aria-label="Previous month">${arrow("M14.5 6.5 9 12l5.5 5.5")}</button>
+          <p class="dp-title">${monthName.format(view)}</p>
+          <button type="button" class="dp-nav" data-shift="1" aria-label="Next month">${arrow("M9.5 6.5 15 12l-5.5 5.5")}</button>
+        </div>
+        <div class="dp-grid">${weekdays.map((w) => `<span class="dp-weekday">${w}</span>`).join("")}${cells}</div>
+        <div class="dp-foot">
+          <button type="button" class="dp-link" data-action="clear">Clear</button>
+          <button type="button" class="dp-link" data-action="today">Today</button>
+        </div>`;
+    };
+    const set = (value) => {
+      const changed = inputProto.get.call(input) !== value;
+      inputProto.set.call(input, value);
+      sync();
+      control.close();
+      trigger.focus();
+      if (changed) {
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+        input.dispatchEvent(new Event("change", { bubbles: true }));
+      }
+    };
+    const control = {
+      open() {
+        if (trigger.disabled) return;
+        closeOpen();
+        const d = parse(inputProto.get.call(input)) || new Date();
+        view = new Date(d.getFullYear(), d.getMonth(), 1);
+        focus = iso(d);
+        render();
+        pop.hidden = false;
+        wrap.classList.add("is-open");
+        trigger.setAttribute("aria-expanded", "true");
+        openControl = control;
+      },
+      close() {
+        pop.hidden = true;
+        wrap.classList.remove("is-open");
+        trigger.setAttribute("aria-expanded", "false");
+        if (openControl === control) openControl = null;
+      }
+    };
+    const moveFocus = (days) => {
+      const d = parse(focus) || new Date();
+      d.setDate(d.getDate() + days);
+      focus = iso(d);
+      view = new Date(d.getFullYear(), d.getMonth(), 1);
+      render();
+    };
+
+    trigger.addEventListener("click", () => (pop.hidden ? control.open() : control.close()));
+    pop.addEventListener("click", (event) => {
+      const shift = event.target.closest("[data-shift]");
+      const day = event.target.closest(".dp-day");
+      const action = event.target.closest("[data-action]");
+      if (shift) {
+        view = new Date(view.getFullYear(), view.getMonth() + Number(shift.dataset.shift), 1);
+        render();
+      } else if (day && !day.disabled) set(day.dataset.date);
+      else if (action) set(action.dataset.action === "today" ? iso(new Date()) : "");
+    });
+    trigger.addEventListener("keydown", (event) => {
+      if (pop.hidden) {
+        if (event.key === "ArrowDown") { event.preventDefault(); control.open(); }
+        return;
+      }
+      const moves = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 };
+      if (event.key in moves) { event.preventDefault(); moveFocus(moves[event.key]); }
+      else if (event.key === "Enter" || event.key === " ") { event.preventDefault(); if (focus) set(focus); }
+      else if (event.key === "Escape") { event.preventDefault(); control.close(); }
+      else if (event.key === "Tab") control.close();
+    });
+    mirror(input, wrap, trigger, sync);
+    sync();
+  }
+
+  function enhance(root) {
+    if (!(root instanceof Element) && root !== document) return;
+    if (root.matches?.("select")) enhanceSelect(root);
+    if (root.matches?.('input[type="date"]')) enhanceDate(root);
+    root.querySelectorAll("select").forEach(enhanceSelect);
+    root.querySelectorAll('input[type="date"]').forEach(enhanceDate);
+  }
+
+  document.addEventListener("pointerdown", (event) => {
+    if (openControl && !event.target.closest(".dd.is-open")) closeOpen();
+  });
+  window.addEventListener("hashchange", closeOpen);
+
+  const start = () => {
+    enhance(document);
+    new MutationObserver((records) => {
+      records.forEach((record) => record.addedNodes.forEach(enhance));
+    }).observe(document.body, { childList: true, subtree: true });
+  };
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);
+  else start();
+})();
+
 const TOKEN_KEY = "makerspace-account";
 const auth = document.querySelector("#auth");
 const appShell = document.querySelector("#appShell");
@@ -91,18 +411,35 @@ function roleLabel(role) {
 }
 
 function fillAccount(account) {
-  accountLine.textContent = `${account.name} · ${account.email}`;
+  accountLine.textContent = account.name;
   const initial = (account.name || "?").trim().charAt(0).toUpperCase();
   document.querySelector("#accountAvatar").textContent = initial;
   document.querySelector("#accountName").textContent = account.name;
   document.querySelector("#accountEmail").textContent = account.email;
   document.querySelector("#accountRole").textContent = roleLabel(account.role);
   accountRole = account.role;
-  document.querySelector("#openStaff").hidden = account.role !== "staff";
-  document.querySelector("#openTickets").hidden = account.role !== "staff";
-  document.querySelector("#openAllReservations").hidden = account.role !== "staff";
-  document.querySelector("#openMaterials").hidden = account.role !== "staff";
-  document.querySelector("#openManage").hidden = account.role !== "staff";
+  const staff = account.role === "staff";
+  document.querySelector("#openStaff").hidden = !staff;
+  document.querySelector("#openTickets").hidden = !staff;
+  document.querySelector("#openAllReservations").hidden = !staff;
+  document.querySelector("#openMaterials").hidden = !staff;
+  document.querySelector("#openManage").hidden = !staff;
+  for (const id of ["navReservations", "navStaff", "navTickets", "navMaterials", "navManage", "staffNavLabel"]) {
+    document.querySelector(`#${id}`).hidden = !staff;
+  }
+  document.querySelector("#sideAvatar").textContent = initial;
+  document.querySelector("#sideName").textContent = account.name;
+  document.querySelector("#sideRole").textContent = roleLabel(account.role);
+}
+
+function markNav(hash) {
+  document.querySelectorAll(".side-link[data-nav]").forEach((button) => {
+    const on = button.dataset.nav === hash;
+    button.classList.toggle("is-current", on);
+    if (on) button.setAttribute("aria-current", "page");
+    else button.removeAttribute("aria-current");
+  });
+  refreshSide();
 }
 
 function showChoose() {
@@ -113,9 +450,10 @@ function showChoose() {
   materialsView.hidden = true;
   manageView.hidden = true;
   document.querySelector("#backToChoices").hidden = true;
-  pageTitle.textContent = "Choose what to book";
-  pageLede.textContent = "Pick a machine. Open it to see the day and take a free slot.";
-  document.title = "Choose what to book";
+  pageTitle.textContent = "Book a machine";
+  pageLede.textContent = "See what is free, then take a slot.";
+  document.title = "Book a machine";
+  markNav("#/choose");
   if (location.hash !== "#/choose") location.hash = "#/choose";
   window.scrollTo(0, 0);
   loadBlockNotices().catch(() => {});
@@ -154,8 +492,9 @@ function showAccount() {
   document.querySelector("#historyUserBlock").hidden = true;
   document.querySelector("#historyHeading").textContent = "Reservations";
   pageTitle.textContent = "My reservations";
-  pageLede.textContent = "Your bookings, past and upcoming.";
+  pageLede.textContent = "Past and upcoming bookings, in one list.";
   document.title = "My reservations";
+  markNav("#/account");
   if (location.hash !== "#/account") location.hash = "#/account";
   window.scrollTo(0, 0);
   loadHistory().catch(showHistoryError);
@@ -177,8 +516,9 @@ function showAllReservations() {
   document.querySelector("#historyHeading").textContent = "All reservations";
   document.querySelector("#backToChoices").hidden = false;
   pageTitle.textContent = "All reservations";
-  pageLede.textContent = "Every booking, for every user.";
+  pageLede.textContent = "Every booking, across the workshop.";
   document.title = "All reservations";
+  markNav("#/reservations");
   if (location.hash !== "#/reservations") location.hash = "#/reservations";
   window.scrollTo(0, 0);
   loadHistory().catch(showHistoryError);
@@ -196,9 +536,10 @@ function showStaff() {
   materialsView.hidden = true;
   manageView.hidden = true;
   document.querySelector("#backToChoices").hidden = false;
-  pageTitle.textContent = "Staff";
-  pageLede.textContent = "Block a machine, or open it again.";
-  document.title = "Staff";
+  pageTitle.textContent = "Machines";
+  pageLede.textContent = "Block a machine for repair, or open it again.";
+  document.title = "Machines";
+  markNav("#/staff");
   if (location.hash !== "#/staff") location.hash = "#/staff";
   window.scrollTo(0, 0);
   setBanner(staffMessage, "");
@@ -217,9 +558,10 @@ function showTickets() {
   materialsView.hidden = true;
   manageView.hidden = true;
   document.querySelector("#backToChoices").hidden = false;
-  pageTitle.textContent = "View tickets";
-  pageLede.textContent = "Open reports stay here. Completed ones stay under Completed.";
-  document.title = "View tickets";
+  pageTitle.textContent = "Tickets";
+  pageLede.textContent = "Open reports stay here. Finished ones stay under Completed.";
+  document.title = "Tickets";
+  markNav("#/tickets");
   if (location.hash !== "#/tickets") location.hash = "#/tickets";
   window.scrollTo(0, 0);
   loadTickets().catch(showTicketsError);
@@ -597,6 +939,7 @@ async function fillEquipmentChoices() {
 }
 
 async function loadHistory(options = {}) {
+  refreshSide();
   const openReservation = pendingReservationId;
   pendingReservationId = "";
   await fillEquipmentChoices();
@@ -950,6 +1293,7 @@ async function bookSlot(id, start, end, button) {
     if (button) button.disabled = false;
     throw error;
   }
+  refreshSide();
   await loadAvailability(id);
   const fresh = await readJson(await fetch(`/api/equipment/${encodeURIComponent(id)}`, { headers: sessionHeader() }));
   const materialCell = document.querySelector("#details [data-material-level]");
@@ -1021,6 +1365,24 @@ document.querySelector("#signOut").addEventListener("click", async () => {
   await fetch("/api/logout", { method: "POST", headers: sessionHeader() });
   showSignedOut();
 });
+
+document.querySelector("#sideSignOut").addEventListener("click", () => {
+  document.querySelector("#signOut").click();
+});
+
+for (const [id, hash] of [
+  ["navChoose", "#/choose"],
+  ["navAccount", "#/account"],
+  ["navStaff", "#/staff"],
+  ["navTickets", "#/tickets"],
+  ["navReservations", "#/reservations"],
+  ["navMaterials", "#/materials"],
+  ["navManage", "#/accounts"]
+]) {
+  document.querySelector(`#${id}`).addEventListener("click", () => {
+    if (location.hash !== hash) location.hash = hash;
+  });
+}
 
 document.querySelector("#openStaff").addEventListener("click", () => {
   if (location.hash !== "#/staff") location.hash = "#/staff";
@@ -1971,6 +2333,7 @@ function showMaterials() {
     ? "Material level for each machine. Update a level, or block a machine that has run out."
     : "How much material is left for each machine.";
   document.title = "Materials";
+  markNav("#/materials");
   if (location.hash !== "#/materials") location.hash = "#/materials";
   window.scrollTo(0, 0);
   setBanner(materialsMessage, "");
@@ -2202,6 +2565,7 @@ function showManage() {
   pageTitle.textContent = "Manage accounts";
   pageLede.textContent = "Suspend an account until a date, or reactivate it. A suspended account cannot sign in.";
   document.title = "Manage accounts";
+  markNav("#/accounts");
   if (location.hash !== "#/accounts") location.hash = "#/accounts";
   window.scrollTo(0, 0);
   setBanner(manageMessage, "");
@@ -2380,3 +2744,100 @@ async function restore() {
 }
 
 restore();
+
+document.querySelector("#brandHome").addEventListener("click", (event) => {
+  event.preventDefault();
+  showChoose();
+});
+
+/* ---------- Sidebar: next booking, badge, workshop status ---------- */
+let sideRefreshing = false;
+let sideRefreshAgain = false;
+
+function upcomingReservations(rows) {
+  const today = isoDate(startOfToday());
+  return rows
+    .filter((item) => (item.status === "Awaiting confirmation" || item.status === "Confirmed") && item.date >= today)
+    .sort((a, b) => `${a.date} ${a.start}`.localeCompare(`${b.date} ${b.start}`));
+}
+
+function sideWhen(item) {
+  const day = parseIsoDate(item.date);
+  const today = startOfToday();
+  const diff = Math.round((day - today) / 86400000);
+  const name = diff === 0 ? "Today" : diff === 1 ? "Tomorrow"
+    : new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short" }).format(day);
+  return `${name} · ${item.start}–${item.end}`;
+}
+
+async function refreshSide() {
+  if (appShell.hidden) return;
+  if (sideRefreshing) {
+    sideRefreshAgain = true;
+    return;
+  }
+  sideRefreshing = true;
+  try {
+    const [mine, catalogue] = await Promise.all([
+      fetch("/api/reservations", { headers: sessionHeader() }).then(readJson).catch(() => null),
+      fetch("/api/catalogue?type=", { headers: sessionHeader() }).then(readJson).catch(() => null)
+    ]);
+    const next = document.querySelector("#sideNext");
+    const empty = document.querySelector("#sideNextEmpty");
+    const badge = document.querySelector("#navAccountBadge");
+    if (mine && Array.isArray(mine.reservations)) {
+      const upcoming = upcomingReservations(mine.reservations);
+      const first = upcoming[0];
+      next.hidden = !first;
+      empty.hidden = Boolean(first);
+      if (first) {
+        next.dataset.id = first.id;
+        document.querySelector("#sideNextTitle").textContent = first.equipment;
+        document.querySelector("#sideNextWhen").textContent = sideWhen(first);
+        const status = document.querySelector("#sideNextStatus");
+        status.textContent = first.canConfirm ? "Confirm it" : first.status;
+        status.className = `side-next-status ${first.canConfirm ? "is-awaiting" : statusClass(first.status)}`;
+      }
+      const toConfirm = mine.reservations.filter((item) => item.canConfirm).length;
+      badge.hidden = toConfirm === 0;
+      badge.textContent = String(toConfirm);
+      badge.title = `${toConfirm} to confirm`;
+    } else {
+      next.hidden = true;
+      empty.hidden = true;
+      badge.hidden = true;
+    }
+    const sideStatus = document.querySelector("#sideStatus");
+    if (catalogue && Array.isArray(catalogue.equipment) && catalogue.equipment.length) {
+      const total = catalogue.equipment.length;
+      const free = catalogue.equipment.filter((item) => item.status !== "blocked").length;
+      sideStatus.hidden = false;
+      sideStatus.classList.toggle("is-low", free < total);
+      document.querySelector("#sideStatusText").textContent = `${free} of ${total} machines available`;
+    } else {
+      sideStatus.hidden = true;
+    }
+  } finally {
+    sideRefreshing = false;
+    if (sideRefreshAgain) {
+      sideRefreshAgain = false;
+      refreshSide();
+    }
+  }
+}
+
+document.querySelector("#sideNext").addEventListener("click", (event) => {
+  const id = event.currentTarget.dataset.id;
+  if (!id) return;
+  pendingReservationId = id;
+  if (location.hash === "#/account") showAccount();
+  else location.hash = "#/account";
+});
+
+for (const button of document.querySelectorAll(".side-extra [data-nav], .side-user [data-nav]")) {
+  button.addEventListener("click", () => {
+    if (location.hash !== button.dataset.nav) location.hash = button.dataset.nav;
+  });
+}
+
+setInterval(() => { if (!document.hidden) refreshSide(); }, 60000);

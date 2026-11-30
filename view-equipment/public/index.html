@@ -3,29 +3,29 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Makerspace equipment</title>
+    <title>Printy</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="/styles.css">
   </head>
   <body>
     <section id="auth" class="auth">
       <div class="auth-stage">
       <aside class="auth-aside">
-        <p class="auth-wordmark"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 32 32"><rect x="4" y="7" width="24" height="14" rx="3" fill="none" stroke="currentColor" stroke-width="2"></rect><path d="M11 25h10M16 21v4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"></path></svg></span>View Equipment</p>
-        <p class="auth-aside-title">Book the campus workshop.</p>
-        <p class="auth-aside-copy">See which machines are open, then take a free slot on the day you need.</p>
+        <p class="auth-wordmark"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M7.5 18.2c.2-6.2 4.6-10.7 10.4-10.7 2.4 0 3.7.5 5.6-1.4-1.1 2.6-.3 4.5.8 5.8 1.7 1.1 3.2 2.8 3.2 5.6 0 4.7-4 8-9 8h-4.2c-4 0-6.8-3.1-6.8-7.3Z" fill="currentColor"/><circle cx="16.2" cy="15.2" r="1.25" fill="#f4e9ff"/></svg></span>Printy</p>
+        <p class="auth-aside-title">Workshop operations, always in sync.</p>
+        <p class="auth-aside-copy">Book machines, see what is free, and keep tickets, stock, and accounts in one place.</p>
         <ul class="auth-points">
-          <li>Printers, cutters, and electronics benches in one list</li>
-          <li>A week of slots, with the next free time nearby</li>
-          <li>Staff can hold a machine, restock, and follow tickets</li>
+          <li>Reserve a printer, cutter, or bench for the day you need</li>
+          <li>Confirm a booking before it starts</li>
+          <li>Staff block a machine, restock, and close tickets</li>
         </ul>
       </aside>
       <div class="auth-card">
         <p class="eyebrow">Campus makerspace</p>
         <h1>Sign in</h1>
-        <p class="lede">Use an existing account, or create one for this catalogue.</p>
+        <p class="lede">Book a machine, or open the staff tools if you run the workshop.</p>
         <div class="auth-switch" role="tablist" aria-label="Account">
           <button id="showSignIn" class="tab is-selected" type="button" role="tab" aria-selected="true" aria-controls="signInForm">Sign in</button>
           <button id="showRegister" class="tab" type="button" role="tab" aria-selected="false" aria-controls="registerForm">Create account</button>
@@ -53,16 +53,55 @@
       </div>
     </section>
     <main id="appShell" class="app" hidden>
+      <aside class="side">
+        <a id="brandHome" class="side-brand" href="#/choose" aria-label="Printy, home"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M7.5 18.2c.2-6.2 4.6-10.7 10.4-10.7 2.4 0 3.7.5 5.6-1.4-1.1 2.6-.3 4.5.8 5.8 1.7 1.1 3.2 2.8 3.2 5.6 0 4.7-4 8-9 8h-4.2c-4 0-6.8-3.1-6.8-7.3Z" fill="currentColor"/><circle cx="16.2" cy="15.2" r="1.25" fill="#fff"/></svg></span>Printy</a>
+        <nav class="side-nav" aria-label="Sections">
+          <button id="navChoose" class="side-link is-current" type="button" data-nav="#/choose"><svg class="side-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8.5 12 5l7 3.5v7L12 19l-7-3.5v-7Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 8.5 12 12l7-3.5M12 12v7" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Book</span></button>
+          <button id="navAccount" class="side-link" type="button" data-nav="#/account"><svg class="side-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5.5" width="16" height="14" rx="3" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg><span>My reservations</span><span id="navAccountBadge" class="side-badge" hidden></span></button>
+          <p id="staffNavLabel" class="side-label" hidden>Operations</p>
+          <button id="navReservations" class="side-link" type="button" data-nav="#/reservations" hidden><svg class="side-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6.5h10M9 12h10M9 17.5h10" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><circle cx="5" cy="6.5" r="1" fill="currentColor"/><circle cx="5" cy="12" r="1" fill="currentColor"/><circle cx="5" cy="17.5" r="1" fill="currentColor"/></svg><span>All reservations</span></button>
+          <button id="navStaff" class="side-link" type="button" data-nav="#/staff" hidden><svg class="side-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6.2a4 4 0 0 0-5.3 5.3L4.5 16.2a1.6 1.6 0 0 0 2.3 2.3l4.7-4.7a4 4 0 0 0 5.3-5.3l-2.4 2.4-2.1-.3-.3-2.1 2.5-2.3Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Machines</span></button>
+          <button id="navTickets" class="side-link" type="button" data-nav="#/tickets" hidden><svg class="side-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 8a2 2 0 0 0 2-2h11a2 2 0 0 0 2 2v8a2 2 0 0 0-2 2h-11a2 2 0 0 0-2-2V8Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><path d="M10 9.5h4M10 14.5h4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Tickets</span></button>
+          <button id="navMaterials" class="side-link" type="button" data-nav="#/materials" hidden><svg class="side-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 4.5 8 4-8 4-8-4 8-4Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><path d="m4 12.5 8 4 8-4M4 16l8 4 8-4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Materials</span></button>
+          <button id="navManage" class="side-link" type="button" data-nav="#/accounts" hidden><svg class="side-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9.5" cy="9" r="3" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 18.5c1-2.6 3-3.8 5.5-3.8s4.5 1.2 5.5 3.8M15.5 6.2a3 3 0 0 1 0 5.6M17.5 14.9c1.2.6 2 1.8 2.5 3.6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Accounts</span></button>
+        </nav>
+        <div class="side-extra">
+          <button id="sideNext" class="side-next" type="button" hidden>
+            <span class="side-next-label">Next up</span>
+            <span id="sideNextTitle" class="side-next-title"></span>
+            <span id="sideNextWhen" class="side-next-when"></span>
+            <span id="sideNextStatus" class="side-next-status"></span>
+          </button>
+          <div id="sideNextEmpty" class="side-next is-empty" hidden>
+            <span class="side-next-label">Next up</span>
+            <span class="side-next-when">No upcoming bookings.</span>
+            <button class="side-next-cta" type="button" data-nav="#/choose">Book a machine</button>
+          </div>
+          <div id="sideStatus" class="side-status" hidden>
+            <span class="side-status-dot" aria-hidden="true"></span>
+            <span id="sideStatusText"></span>
+          </div>
+        </div>
+        <div class="side-user">
+          <button id="sideProfile" class="side-profile" type="button" data-nav="#/account">
+            <span id="sideAvatar" class="side-avatar" aria-hidden="true"></span>
+            <span class="side-who"><span id="sideName" class="side-name"></span><span id="sideRole" class="side-role"></span></span>
+          </button>
+          <button id="sideSignOut" class="side-signout" type="button" aria-label="Sign out" title="Sign out">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 5H7a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h7M10.5 12H20m0 0-3.2-3.2M20 12l-3.2 3.2" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
+        </div>
+      </aside>
+      <div class="app-main">
       <header class="topbar">
         <div class="topbar-main">
-          <p class="brand-lockup"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 32 32"><rect x="4" y="7" width="24" height="14" rx="3" fill="none" stroke="currentColor" stroke-width="2"></rect><path d="M11 25h10M16 21v4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"></path></svg></span>View Equipment</p>
           <button id="backToChoices" class="back-link" type="button" hidden>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6.5 9 12l5.5 5.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"></path></svg>
             Back to choices
           </button>
           <p class="eyebrow">Campus makerspace</p>
-          <h1 id="pageTitle">Choose what to book</h1>
-          <p id="pageLede" class="lede">Pick a machine. Open it to see the day and take a free slot.</p>
+          <h1 id="pageTitle">Book a machine</h1>
+          <p id="pageLede" class="lede">See what is free, then take a slot.</p>
         </div>
         <div class="account-bar">
           <p id="accountLine"></p>
@@ -296,6 +335,7 @@
           </article>
         </div>
       </section>
+      </div>
     </main>
     <script src="/app.js"></script>
   </body>
