@@ -1,0 +1,654 @@
+{
+  "info": {
+    "name": "Campus Makerspace API",
+    "description": "API checks for the Campus Makerspace Management System. Run in order (folder runner or `npm run test:api`). Start the server on a freshly seeded database first.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "Sign in as student (FR-01)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/login",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "login"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\"email\": \"student@university.edu\", \"password\": \"makerspace\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('200 OK', () => pm.response.to.have.status(200));",
+              "const body = pm.response.json();",
+              "pm.test('token returned, no password data', () => { pm.expect(body.token).to.match(/^[0-9a-f]{48}$/); pm.expect(JSON.stringify(body)).to.not.match(/password|hash/i); });",
+              "pm.collectionVariables.set('studentToken', body.token);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Sign in as staff",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/login",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "login"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\"email\": \"staff@university.edu\", \"password\": \"makerspace\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('200 OK and role staff', () => { pm.response.to.have.status(200); pm.expect(pm.response.json().account.role).to.eql('staff'); });",
+              "pm.collectionVariables.set('staffToken', pm.response.json().token);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "No session -> 401",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/catalogue",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "catalogue"
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('401 NoSession', () => { pm.response.to.have.status(401); pm.expect(pm.response.json().error).to.eql('NoSession'); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Catalogue (FR-03, NFR-02)",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "x-session",
+            "value": "{{studentToken}}"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/catalogue",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "catalogue"
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('200 OK', () => pm.response.to.have.status(200));",
+              "pm.test('12 machines with status', () => { const e = pm.response.json().equipment; pm.expect(e).to.have.length(12); e.forEach((m) => pm.expect(['open', 'blocked']).to.include(m.status)); });",
+              "pm.test('answers in under 2 s (NFR-02)', () => pm.expect(pm.response.responseTime).to.be.below(2000));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Availability (FR-04)",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "x-session",
+            "value": "{{studentToken}}"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/equipment/eq-3d-2/availability?date={{bookingDate}}",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "equipment",
+            "eq-3d-2",
+            "availability"
+          ],
+          "query": [
+            {
+              "key": "date",
+              "value": "{{bookingDate}}"
+            }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const d = new Date(); d.setDate(d.getDate() + 3);",
+              "const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;",
+              "pm.collectionVariables.set('bookingDate', iso);"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('9 one-hour slots', () => pm.expect(pm.response.json().slots).to.have.length(9));",
+              "pm.test('10:00 is free', () => pm.expect(pm.response.json().slots.find((s) => s.start === '10:00').state).to.eql('free'));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Reserve a free slot (FR-05)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "x-session",
+            "value": "{{studentToken}}"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/reservations",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "reservations"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\"equipmentId\": \"eq-3d-2\", \"date\": \"{{bookingDate}}\", \"start\": \"10:00\", \"end\": \"11:00\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('201 Created', () => pm.response.to.have.status(201));",
+              "pm.test('status Awaiting confirmation', () => pm.expect(pm.response.json().status).to.eql('Awaiting confirmation'));",
+              "pm.collectionVariables.set('reservationId', pm.response.json().id);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Reserve the same slot again -> 409 (NFR-07)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "x-session",
+            "value": "{{staffToken}}"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/reservations",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "reservations"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\"equipmentId\": \"eq-3d-2\", \"date\": \"{{bookingDate}}\", \"start\": \"10:00\", \"end\": \"11:00\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('409 SlotTaken', () => { pm.response.to.have.status(409); pm.expect(pm.response.json().error).to.eql('SlotTaken'); });",
+              "pm.test('suggests other free slots', () => pm.expect(pm.response.json().suggestions.length).to.be.above(0));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Restricted machine without access -> 403",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "x-session",
+            "value": "{{studentToken}}"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/reservations",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "reservations"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\"equipmentId\": \"eq-cutter-2\", \"date\": \"{{bookingDate}}\", \"start\": \"10:00\", \"end\": \"11:00\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('403 NoMachineAccess', () => { pm.response.to.have.status(403); pm.expect(pm.response.json().error).to.eql('NoMachineAccess'); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Student calls a staff route -> 403 (NFR-05)",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "x-session",
+            "value": "{{studentToken}}"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/staff/accounts",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "staff",
+            "accounts"
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('403 Forbidden', () => { pm.response.to.have.status(403); pm.expect(pm.response.json().error).to.eql('Forbidden'); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Staff grant laser-cutter access",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "x-session",
+            "value": "{{staffToken}}"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/staff/accounts/user-student/access",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "staff",
+            "accounts",
+            "user-student",
+            "access"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\"type\": \"laser cutter\", \"granted\": true}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('200 and access listed', () => { pm.response.to.have.status(200); pm.expect(pm.response.json().access).to.include('laser cutter'); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Restricted machine with access -> 201",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "x-session",
+            "value": "{{studentToken}}"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/reservations",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "reservations"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\"equipmentId\": \"eq-cutter-2\", \"date\": \"{{bookingDate}}\", \"start\": \"10:00\", \"end\": \"11:00\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('201 Created', () => pm.response.to.have.status(201));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Cancel my reservation (FR-07)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "x-session",
+            "value": "{{studentToken}}"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/reservations/{{reservationId}}/cancel",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "reservations",
+            "{{reservationId}}",
+            "cancel"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('200 Cancelled', () => { pm.response.to.have.status(200); pm.expect(pm.response.json().status).to.eql('Cancelled'); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Malformed JSON -> 400",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "x-session",
+            "value": "{{studentToken}}"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/reservations",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "reservations"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{not json",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('400 InvalidBody', () => { pm.response.to.have.status(400); pm.expect(pm.response.json().error).to.eql('InvalidBody'); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Unknown machine -> 404",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "x-session",
+            "value": "{{studentToken}}"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/equipment/eq-unknown",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "equipment",
+            "eq-unknown"
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('404 EquipmentNotFound', () => { pm.response.to.have.status(404); pm.expect(pm.response.json().error).to.eql('EquipmentNotFound'); });"
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://127.0.0.1:3010"
+    },
+    {
+      "key": "studentToken",
+      "value": ""
+    },
+    {
+      "key": "staffToken",
+      "value": ""
+    },
+    {
+      "key": "bookingDate",
+      "value": ""
+    },
+    {
+      "key": "reservationId",
+      "value": ""
+    }
+  ]
+}
